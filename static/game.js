@@ -254,33 +254,53 @@ function setupHeldItemSystem() {
     scene.add(camera);
 
     // Load real FPS arms model (MIT license, by GDQuest)
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xc4956a, roughness: 0.5, metalness: 0.05, depthTest: false });
     gltfLoader.load('/static/models/fps_arms/fps_arms.glb', (gltf) => {
         handMesh = gltf.scene;
-        handMesh.scale.setScalar(0.18);
-        handMesh.position.set(0.25, -0.38, -0.35);
-        handMesh.rotation.set(-0.2, -0.3, 0.1);
+        handMesh.scale.setScalar(0.55);
+        handMesh.position.set(0.2, -0.35, -0.4);
+        handMesh.rotation.set(0.3, Math.PI - 0.3, 0.15);
         handMesh.traverse(child => {
             if (child.isMesh) {
                 child.castShadow = false;
                 child.receiveShadow = false;
                 child.renderOrder = 999;
+                child.material = skinMat;
+                child.frustumCulled = false;
+                child.material.depthTest = false;
             }
         });
         heldItemGroup.add(handMesh);
     }, undefined, (err) => {
         console.warn('FPS arms model load failed, using fallback:', err);
-        // Fallback: simple procedural hand
-        const skinMat = new THREE.MeshStandardMaterial({ color: 0xd4a574, roughness: 0.6, metalness: 0.05 });
-        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.25, 0.06), skinMat);
-        arm.position.set(0.35, -0.45, -0.4);
-        arm.rotation.x = -0.3;
-        arm.rotation.z = 0.1;
-        heldItemGroup.add(arm);
-        const hand = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.04, 0.08), skinMat);
-        hand.position.set(0.35, -0.32, -0.52);
-        hand.rotation.x = -0.5;
-        heldItemGroup.add(hand);
-        handMesh = hand;
+        const fbSkinMat = new THREE.MeshStandardMaterial({ color: 0xc4956a, roughness: 0.5, metalness: 0.05, depthTest: false });
+        const armGroup = new THREE.Group();
+        // Forearm
+        const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.3, 8), fbSkinMat);
+        forearm.position.set(0, -0.1, 0);
+        forearm.rotation.x = -0.4;
+        armGroup.add(forearm);
+        // Palm
+        const palm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.02, 0.1), fbSkinMat);
+        palm.position.set(0, 0.05, -0.08);
+        palm.rotation.x = -0.6;
+        armGroup.add(palm);
+        // Fingers
+        for (let i = 0; i < 4; i++) {
+            const finger = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.007, 0.07, 6), fbSkinMat);
+            finger.position.set(-0.025 + i * 0.017, 0.08, -0.15);
+            finger.rotation.x = -0.7;
+            armGroup.add(finger);
+        }
+        // Thumb
+        const thumb = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.009, 0.05, 6), fbSkinMat);
+        thumb.position.set(-0.045, 0.03, -0.1);
+        thumb.rotation.set(-0.4, 0, 0.5);
+        armGroup.add(thumb);
+        armGroup.position.set(0.3, -0.4, -0.45);
+        armGroup.traverse(c => { if (c.isMesh) { c.renderOrder = 999; c.frustumCulled = false; }});
+        heldItemGroup.add(armGroup);
+        handMesh = armGroup;
     });
 }
 
@@ -432,6 +452,13 @@ function showItemInHand(itemName) {
         }
     }
 
+    group.traverse(child => {
+        if (child.isMesh) {
+            child.renderOrder = 999;
+            child.frustumCulled = false;
+            if (child.material) child.material.depthTest = false;
+        }
+    });
     heldItemGroup.add(group);
     heldItemMesh = group;
 }
@@ -841,7 +868,7 @@ function buildPuzzleObjects() {
         new THREE.BoxGeometry(0.12, 0.01, 0.08),
         new THREE.MeshStandardMaterial({ color: 0xaaccee, metalness: 0.9, roughness: 0.1 })
     );
-    hiddenMirror.position.set(-ROOM_W / 2 + 0.5, 0.99, -1.3);
+    hiddenMirror.position.set(-ROOM_W / 2 + 0.5, 0.95, -1.3);
     hiddenMirror.userData = { type: 'hiddenMirror', mirrorIndex: 2, promptText: 'مرآة صغيرة' };
     scene.add(hiddenMirror);
     interactiveObjects.push(hiddenMirror);
@@ -851,7 +878,7 @@ function buildPuzzleObjects() {
         new THREE.PlaneGeometry(0.2, 0.28),
         new THREE.MeshStandardMaterial({ color: 0xf5f0e0, roughness: 0.9, side: THREE.DoubleSide })
     );
-    paperMesh.position.set(-2.5, 0.78, -1);
+    paperMesh.position.set(-2.5, 0.81, -1);
     paperMesh.rotation.x = -Math.PI / 2;
     paperMesh.userData = { type: 'paper', promptText: 'ورقة بيضاء', pickable: true, invName: 'ورقة' };
     paperMesh.castShadow = true;
@@ -879,7 +906,7 @@ function buildPuzzleObjects() {
     phoneCam.position.set(-0.02, 0.005, -0.06);
     phoneCam.rotation.x = Math.PI / 2;
     phoneGroup.add(phoneCam);
-    phoneGroup.position.set(3.3, 0.82, 1.5);
+    phoneGroup.position.set(3.5, 0.85, 1.5);
     phoneGroup.castShadow = true;
     scene.add(phoneGroup);
     phoneMesh = phoneGroup;
@@ -958,43 +985,44 @@ function buildPuzzleObjects() {
     cmSide.position.set(0.126, 0.16, 0);
     cmSide.rotation.y = Math.PI / 2;
     cmGroup.add(cmSide);
-    cmGroup.position.set(-3.5, 0.72, -3);
+    cmGroup.position.set(-3.5, 0.80, -3);
     cmGroup.castShadow = true;
     scene.add(cmGroup);
     coffeeMachineMesh = cmGroup;
     coffeeMachineMesh.userData = { type: 'coffeeMachine', promptText: 'آلة صنع قهوة' };
     interactiveObjects.push(coffeeMachineMesh);
 
-    cupMesh = createCup(-3.2, 0.72, -3);
+    cupMesh = createCup(-3.2, 0.80, -3);
     cupMesh.userData = { type: 'cup', promptText: 'كوب أسود', pickable: true, invName: 'كوب' };
     interactiveObjects.push(cupMesh);
 
     // === Puzzle 5: Metal sculpture, desk lamp, X mark ===
+    const xCanvas = document.createElement('canvas');
+    xCanvas.width = 128; xCanvas.height = 128;
+    const xCtx = xCanvas.getContext('2d');
+    xCtx.fillStyle = 'rgba(0,0,0,0)';
+    xCtx.clearRect(0, 0, 128, 128);
+    xCtx.strokeStyle = '#ff0000';
+    xCtx.lineWidth = 10;
+    xCtx.shadowColor = '#ff0000';
+    xCtx.shadowBlur = 8;
+    xCtx.beginPath(); xCtx.moveTo(15, 15); xCtx.lineTo(113, 113); xCtx.stroke();
+    xCtx.beginPath(); xCtx.moveTo(113, 15); xCtx.lineTo(15, 113); xCtx.stroke();
+    const xTex = new THREE.CanvasTexture(xCanvas);
     xMarkMesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.15, 0.15),
-        new THREE.MeshStandardMaterial({ color: 0xff0000, transparent: true, opacity: 0.6, side: THREE.DoubleSide })
+        new THREE.PlaneGeometry(0.25, 0.25),
+        new THREE.MeshBasicMaterial({ map: xTex, transparent: true, side: THREE.DoubleSide, depthWrite: false })
     );
-    xMarkMesh.position.set(ROOM_W / 2 - 0.8, 0.74, -0.5);
+    xMarkMesh.position.set(ROOM_W / 2 - 0.8, 0.76, -0.5);
     xMarkMesh.rotation.x = -Math.PI / 2;
     scene.add(xMarkMesh);
 
-    const xCanvas = document.createElement('canvas');
-    xCanvas.width = 64; xCanvas.height = 64;
-    const xCtx = xCanvas.getContext('2d');
-    xCtx.strokeStyle = '#ff0000';
-    xCtx.lineWidth = 4;
-    xCtx.beginPath(); xCtx.moveTo(10, 10); xCtx.lineTo(54, 54); xCtx.stroke();
-    xCtx.beginPath(); xCtx.moveTo(54, 10); xCtx.lineTo(10, 54); xCtx.stroke();
-    xMarkMesh.material.map = new THREE.CanvasTexture(xCanvas);
-    xMarkMesh.material.color = new THREE.Color(0xffffff);
-    xMarkMesh.material.needsUpdate = true;
-
-    sculptureMesh = createSculpture(ROOM_W / 2 - 1.5, 0.72, 0.5);
+    sculptureMesh = createSculpture(3.2, 0.75, 2.7);
     sculptureMesh.userData = { type: 'sculpture', promptText: 'مجسم معدني', pickable: true, invName: 'مجسم' };
     interactiveObjects.push(sculptureMesh);
 
     loadModel('desk_lamp_arm_01/desk_lamp_arm_01.gltf',
-        { x: ROOM_W / 2 - 0.5, y: 0.73, z: -0.8 }, 0.35, { y: Math.PI }, (model) => {
+        { x: 4.0, y: 0.76, z: -0.3 }, 0.35, { y: Math.PI }, (model) => {
             if (model) {
                 deskLampMesh = model;
                 deskLampMesh.userData = { type: 'deskLamp', promptText: 'مصباح مكتب' };
@@ -1005,7 +1033,7 @@ function buildPuzzleObjects() {
         new THREE.BoxGeometry(0.2, 0.3, 0.2),
         new THREE.MeshStandardMaterial({ visible: false })
     );
-    lampHitbox.position.set(ROOM_W / 2 - 0.5, 1.0, -0.8);
+    lampHitbox.position.set(4.0, 1.0, -0.3);
     lampHitbox.userData = { type: 'deskLamp', promptText: 'مصباح مكتب' };
     scene.add(lampHitbox);
     interactiveObjects.push(lampHitbox);
@@ -1013,7 +1041,7 @@ function buildPuzzleObjects() {
 
     // === Puzzle 6: Radio ===
     loadModel('vintage_radio_transceiver/vintage_radio_transceiver.gltf',
-        { x: 3, y: 0.71, z: 3 }, 2.0, { y: 0 }, (model) => {
+        { x: 3, y: 0.75, z: 3 }, 2.0, { y: 0 }, (model) => {
             if (model) {
                 radioMesh = model;
                 radioMesh.userData = { type: 'radio', promptText: 'راديو كلاسيكي' };
@@ -1024,7 +1052,7 @@ function buildPuzzleObjects() {
         new THREE.BoxGeometry(0.3, 0.2, 0.15),
         new THREE.MeshStandardMaterial({ visible: false })
     );
-    radioHitbox.position.set(3, 0.81, 3);
+    radioHitbox.position.set(3, 0.85, 3);
     radioHitbox.userData = { type: 'radio', promptText: 'راديو كلاسيكي' };
     scene.add(radioHitbox);
     interactiveObjects.push(radioHitbox);
@@ -1142,12 +1170,12 @@ function updateBeamVisualization() {
 // ============= RED HERRINGS =============
 function buildRedHerrings() {
     const items = [
-        { geo: new THREE.CylinderGeometry(0.03, 0.025, 0.08, 8), color: 0x888888, pos: [-2.3, 0.84, -0.8], name: 'كوب فارغ' },
-        { geo: new THREE.BoxGeometry(0.02, 0.08, 0.06), color: 0xccaa00, pos: [3.6, 0.88, 1.3], name: 'مفتاح قديم' },
-        { geo: new THREE.BoxGeometry(0.15, 0.01, 0.2), color: 0x4444aa, pos: [-2.2, 0.82, -1.2], name: 'مجلد فارغ' },
-        { geo: new THREE.BoxGeometry(0.06, 0.08, 0.04), color: 0x228822, pos: [3.8, 0.88, 1.7], name: 'علبة صغيرة' },
-        { geo: new THREE.SphereGeometry(0.03, 8, 8), color: 0xff4444, pos: [-3.3, 0.85, -2.8], name: 'كرة زجاجية' },
-        { geo: new THREE.CylinderGeometry(0.015, 0.015, 0.12, 6), color: 0x333333, pos: [-2.7, 0.82, -1], name: 'قلم' },
+        { geo: new THREE.CylinderGeometry(0.03, 0.025, 0.08, 8), color: 0x888888, pos: [-2.3, 0.85, -0.8], name: 'كوب فارغ' },
+        { geo: new THREE.BoxGeometry(0.02, 0.08, 0.06), color: 0xccaa00, pos: [3.6, 0.89, 1.3], name: 'مفتاح قديم' },
+        { geo: new THREE.BoxGeometry(0.15, 0.01, 0.2), color: 0x4444aa, pos: [-2.2, 0.81, -1.2], name: 'مجلد فارغ' },
+        { geo: new THREE.BoxGeometry(0.06, 0.08, 0.04), color: 0x228822, pos: [3.8, 0.89, 1.7], name: 'علبة صغيرة' },
+        { geo: new THREE.SphereGeometry(0.03, 8, 8), color: 0xff4444, pos: [-3.3, 0.83, -2.8], name: 'كرة زجاجية' },
+        { geo: new THREE.CylinderGeometry(0.015, 0.015, 0.12, 6), color: 0x333333, pos: [-2.7, 0.81, -1], name: 'قلم' },
     ];
 
     items.forEach(item => {
@@ -1198,9 +1226,9 @@ function setupLights() {
     scene.add(deskSpot.target);
 
     loadModel('vintage_oil_lamp/vintage_oil_lamp.gltf',
-        { x: -2.5, y: 0.80, z: -0.7 }, 0.4, { y: 0 });
+        { x: -2.5, y: 0.81, z: -0.8 }, 0.4, { y: 0 });
     const oilLampLight = new THREE.PointLight(0xff8833, 0.5, 4);
-    oilLampLight.position.set(-2.5, 1.1, -0.7);
+    oilLampLight.position.set(-2.5, 1.15, -0.8);
     scene.add(oilLampLight);
 
     lightSpotlight = new THREE.SpotLight(0xffffff, 1.5, 8, Math.PI / 8, 0.3);
@@ -1697,7 +1725,7 @@ function interactCoffeeMachine() {
     if (activeItem === 'كوب' && !state.solvedPuzzles[3]) {
         state.cupPlaced = true;
         removeHeldItem('كوب');
-        cupMesh.position.set(-3.5, 0.80, -3 + 0.12);
+        cupMesh.position.set(-3.5, 0.81, -3 + 0.12);
         cupMesh.visible = true;
         showNotification('يتم تحضير القهوة...');
         state.coffeeBrewing = true;
@@ -1753,7 +1781,7 @@ function interactDeskLamp() {
     if (!state.lampOn) {
         state.lampOn = true;
         const shadowLight = new THREE.SpotLight(0xffeecc, 2, 5, Math.PI / 6, 0.3);
-        shadowLight.position.set(ROOM_W / 2 - 0.5, 1.2, -0.8);
+        shadowLight.position.set(4.0, 1.2, -0.3);
         shadowLight.target.position.set(ROOM_W / 2 - 0.8, 0.5, -0.5);
         shadowLight.castShadow = true;
         shadowLight.shadow.mapSize.set(1024, 1024);
@@ -1761,7 +1789,7 @@ function interactDeskLamp() {
         scene.add(shadowLight.target);
 
         const glow = new THREE.PointLight(0xffeecc, 0.5, 3);
-        glow.position.set(ROOM_W / 2 - 0.5, 1.05, -0.8);
+        glow.position.set(4.0, 1.05, -0.3);
         scene.add(glow);
 
         showNotification('تم تشغيل المصباح');
@@ -1849,34 +1877,11 @@ function updateRadioWaves() {
 
     document.getElementById('radioDisplay').textContent = `FM ${freqDisplay}`;
 
-    // Strength indicators
     const diff = Math.abs(freqVal - RADIO_TARGET_FREQ);
-    const indA = document.getElementById('waveIndA');
-    const indB = document.getElementById('waveIndB');
-    const indC = document.getElementById('waveIndC');
-
-    // Each wave has its own "sweet spot" indicator
-    // Wave A: needs to be around 81 (880 + 81*0.8 = 944.8 base)
-    // Wave B: needs to be around 85 (+ 85)
-    // Wave C: needs to be around 72 (-15 + 72*0.3 = 6.6, total ~1036... need to recalc)
-    // Target: 1045 = 880 + A*0.8 + B*1.0 + (-15 + C*0.3)
-    // 1045 = 865 + A*0.8 + B + C*0.3
-    // 180 = A*0.8 + B + C*0.3
-    // One solution: A=75 (60), B=100 (100), C=67 (20.1) → 60+100+20.1=180.1 ≈ close
-    // Better: A=100 (80), B=85 (85), C=50 (15) → 80+85+15=180 exact!
-    // So sweet spots: A=100, B=85, C=50
-
-    const diffA = Math.abs(a - 100);
-    const diffB = Math.abs(b - 85);
-    const diffC = Math.abs(c - 50);
-    if (indA) indA.style.background = diffA <= 3 ? '#0f0' : (diffA <= 15 ? '#ff0' : '#f00');
-    if (indB) indB.style.background = diffB <= 3 ? '#0f0' : (diffB <= 15 ? '#ff0' : '#f00');
-    if (indC) indC.style.background = diffC <= 3 ? '#0f0' : (diffC <= 15 ? '#ff0' : '#f00');
-
     const msgEl = document.getElementById('radioMessage');
 
     if (diff <= 1) {
-        msgEl.textContent = '📻 إشارة واضحة! الموجات متوازنة تماماً';
+        msgEl.textContent = '📻 إشارة واضحة!';
         msgEl.style.color = '#0f0';
         if (!state.solvedPuzzles[5]) {
             state.solvedPuzzles[5] = true;
@@ -1886,17 +1891,8 @@ function updateRadioWaves() {
                 fillLockDigit(5, PUZZLE_DIGITS[5]);
             }, 500);
         }
-    } else if (diff <= 5) {
-        msgEl.textContent = 'إشارة قوية جداً... اضبط بدقة!';
-        msgEl.style.color = '#0f0';
-    } else if (diff <= 15) {
-        msgEl.textContent = 'إشارة قريبة... استمر في الضبط';
-        msgEl.style.color = '#ff0';
-    } else if (diff <= 40) {
-        msgEl.textContent = 'تشويش خفيف...';
-        msgEl.style.color = '#f80';
     } else {
-        msgEl.textContent = 'تشويش شديد';
+        msgEl.textContent = 'تشويش...';
         msgEl.style.color = '#888';
     }
 }
@@ -2183,8 +2179,14 @@ function animate() {
             if (isMobile && mobileBtn) mobileBtn.classList.add('hidden');
         }
 
-        // Player presses F near X mark to place any held item (only sculpture triggers puzzle)
-        // (handled in DOMContentLoaded keydown listener below)
+        // Show prompt when near X mark with item in hand
+        if (getActiveItemName()) {
+            const xPos = new THREE.Vector3(ROOM_W / 2 - 0.8, PLAYER_HEIGHT, -0.5);
+            if (camera.position.distanceTo(xPos) < 2.5 && !foundInteractive) {
+                promptText.textContent = 'اضغط F لوضع الغرض على العلامة';
+                promptEl.classList.remove('hidden');
+            }
+        }
 
         // Subtle hand bob when moving
         if (heldItemGroup && (direction.z !== 0 || direction.x !== 0)) {
@@ -2238,7 +2240,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 removeHeldItem(activeItem);
                 if (activeItem === 'مجسم') {
                     state.sculptureOnX = true;
-                    sculptureMesh.position.set(ROOM_W / 2 - 0.8, 0.74, -0.5);
+                    sculptureMesh.position.set(ROOM_W / 2 - 0.8, 0.76, -0.5);
                     sculptureMesh.visible = true;
                     scene.add(sculptureMesh);
                     showNotification('تم وضع المجسم على العلامة!');
